@@ -14,6 +14,7 @@ SORTER="$APP_DIR/sort.sh"
 LABEL="com.local.screensorter"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 UID_NUM="$(id -u)"
+LINK="$HOME/Desktop/Screenshots"   # shortcut on the Desktop
 
 if [ "$(uname)" != "Darwin" ]; then
   echo "screensorter only works on macOS." >&2
@@ -26,6 +27,8 @@ if [ "$1" = "--uninstall" ]; then
   rm -rf "$APP_DIR"
   defaults delete com.apple.screencapture location 2>/dev/null || true
   killall SystemUIServer 2>/dev/null || true
+  # Remove the Desktop shortcut only if it is ours
+  if [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$BASE" ]; then rm -f "$LINK"; fi
   echo "screensorter uninstalled. Screenshots go back to the Desktop. Your files in $BASE are untouched."
   exit 0
 fi
@@ -87,7 +90,18 @@ fi
 defaults write com.apple.screencapture location "$BASE"
 killall SystemUIServer 2>/dev/null || true
 
+# 4. Shortcut on the Desktop, so the folder stays one click away.
+#    The real folder stays in ~/Screenshots: ~/Desktop is protected by macOS privacy
+#    permissions (TCC) and the background agent could be silently blocked there.
+if [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$BASE" ]; then
+  :   # already there
+elif [ -e "$LINK" ] || [ -L "$LINK" ]; then
+  echo "Note: $LINK already exists, so no Desktop shortcut was added." >&2
+elif ! ln -s "$BASE" "$LINK" 2>/dev/null; then
+  echo "Note: could not add a Desktop shortcut (Terminal may need access to the Desktop folder)." >&2
+fi
+
 # Sort anything already there
 /bin/bash "$SORTER"
 
-echo "screensorter installed. Screenshots now go to $BASE, sorted by date."
+echo "screensorter installed. Screenshots now go to $BASE (shortcut on your Desktop), sorted by date."
